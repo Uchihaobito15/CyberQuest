@@ -6,7 +6,7 @@ export const missions = [
     category: 'PASSWORD SECURITY',
     difficulty: 'Easy',
     xpReward: 100,
-    status: 'completed',
+    status: 'available',
     icon: 'lock',
     shortDescription:
       'Analyze password strength and identify common security weaknesses.',
@@ -19,7 +19,11 @@ export const missions = [
       'Understand the importance of secure authentication.',
     ],
     estimatedTime: '5–10 minutes',
-    skills: ['Authentication', 'Password Security', 'Security Awareness'],
+    skills: [
+      'Authentication',
+      'Password Security',
+      'Security Awareness',
+    ],
   },
 
   {
@@ -41,7 +45,11 @@ export const missions = [
       'Distinguish legitimate messages from phishing attempts.',
     ],
     estimatedTime: '10–15 minutes',
-    skills: ['Phishing Analysis', 'Social Engineering', 'Threat Detection'],
+    skills: [
+      'Phishing Analysis',
+      'Social Engineering',
+      'Threat Detection',
+    ],
   },
 
   {
@@ -63,7 +71,11 @@ export const missions = [
       'Investigate potential security incidents.',
     ],
     estimatedTime: '15–20 minutes',
-    skills: ['Log Analysis', 'Incident Detection', 'System Security'],
+    skills: [
+      'Log Analysis',
+      'Incident Detection',
+      'System Security',
+    ],
   },
 ]
 

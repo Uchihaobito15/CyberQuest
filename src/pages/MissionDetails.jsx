@@ -14,9 +14,13 @@ import {
   CheckCircle2,
   Target,
   Trophy,
+  XCircle,
+  RotateCcw,
 } from 'lucide-react'
 
 import { useProgress } from '../hooks/useProgress'
+import { passwordChallenge } from '../missions/password'
+import { validatePasswordChallenge } from '../engine/validator'
 
 const difficultyStyles = {
   Easy: 'text-cyber-green bg-cyber-green/10 border-cyber-green/20',
@@ -28,6 +32,8 @@ function MissionDetails() {
   const { missionId } = useParams()
   const { missions, completeMission } = useProgress()
 
+  const [answers, setAnswers] = useState({})
+  const [result, setResult] = useState(null)
   const [feedback, setFeedback] = useState(null)
 
   const mission = missions.find(
@@ -39,11 +45,60 @@ function MissionDetails() {
   }
 
   const isCompleted = mission.status === 'completed'
+  const isPasswordMission =
+    mission.id === 'password-security'
 
-  function handleComplete() {
-    const result = completeMission(mission.id)
+  function handleAnswer(questionId, answerIndex) {
+    setAnswers((previous) => ({
+      ...previous,
+      [questionId]: answerIndex,
+    }))
 
-    if (result.alreadyCompleted) {
+    setResult(null)
+    setFeedback(null)
+  }
+
+  function handlePasswordSubmit() {
+    const questions = passwordChallenge.questions
+
+    const allAnswered = questions.every(
+      (question) => answers[question.id] !== undefined
+    )
+
+    if (!allAnswered) {
+      setFeedback({
+        type: 'error',
+        message: 'Please answer all questions before submitting.',
+      })
+      return
+    }
+
+    const validation = validatePasswordChallenge(
+      answers,
+      questions
+    )
+
+    setResult(validation)
+
+    if (!validation.passed) {
+      setFeedback({
+        type: 'error',
+        message: 'Assessment not passed. Review the explanations and try again.',
+      })
+      return
+    }
+
+    if (isCompleted) {
+      setFeedback({
+        type: 'info',
+        message: 'Assessment passed! Your previous XP reward has already been recorded.',
+      })
+      return
+    }
+
+    const completion = completeMission(mission.id)
+
+    if (completion.alreadyCompleted) {
       setFeedback({
         type: 'info',
         message: 'This mission has already been completed.',
@@ -51,7 +106,7 @@ function MissionDetails() {
       return
     }
 
-    if (result.missionNotFound) {
+    if (completion.missionNotFound) {
       setFeedback({
         type: 'error',
         message: 'Mission could not be found.',
@@ -61,7 +116,38 @@ function MissionDetails() {
 
     setFeedback({
       type: 'success',
-      message: `Mission completed! You earned ${result.awardedXP} XP.`,
+      message: `Assessment passed! You earned ${completion.awardedXP} XP.`,
+    })
+  }
+
+  function resetChallenge() {
+    setAnswers({})
+    setResult(null)
+    setFeedback(null)
+  }
+
+  function handleGenericComplete() {
+    const completion = completeMission(mission.id)
+
+    if (completion.alreadyCompleted) {
+      setFeedback({
+        type: 'info',
+        message: 'This mission has already been completed.',
+      })
+      return
+    }
+
+    if (completion.missionNotFound) {
+      setFeedback({
+        type: 'error',
+        message: 'Mission could not be found.',
+      })
+      return
+    }
+
+    setFeedback({
+      type: 'success',
+      message: `Mission completed! You earned ${completion.awardedXP} XP.`,
     })
   }
 
@@ -76,6 +162,8 @@ function MissionDetails() {
         Back to Missions
       </Link>
 
+      {/* Mission information */}
+
       <section className="rounded-2xl border border-cyber-border bg-cyber-surface p-6 sm:p-8">
 
         <div className="flex flex-wrap items-center gap-2">
@@ -84,7 +172,11 @@ function MissionDetails() {
             {mission.category}
           </span>
 
-          <span className={`rounded-full border px-3 py-1 text-[10px] font-semibold ${difficultyStyles[mission.difficulty]}`}>
+          <span
+            className={`rounded-full border px-3 py-1 text-[10px] font-semibold ${
+              difficultyStyles[mission.difficulty] || ''
+            }`}
+          >
             {mission.difficulty}
           </span>
 
@@ -119,6 +211,8 @@ function MissionDetails() {
 
       </section>
 
+      {/* Mission objectives */}
+
       <section className="rounded-2xl border border-cyber-border bg-cyber-surface p-6 sm:p-8">
 
         <div className="flex items-center gap-3">
@@ -149,6 +243,8 @@ function MissionDetails() {
 
       </section>
 
+      {/* Skills */}
+
       <section className="rounded-2xl border border-cyber-border bg-cyber-surface p-6 sm:p-8">
 
         <h2 className="text-lg font-bold text-cyber-text">
@@ -170,61 +266,246 @@ function MissionDetails() {
 
       </section>
 
-      <section className="rounded-2xl border border-cyber-green/20 bg-cyber-green/5 p-6">
+      {/* Interactive Password Challenge */}
 
-        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+      {isPasswordMission && (
+        <section className="rounded-2xl border border-cyber-border bg-cyber-surface p-6 sm:p-8">
 
-          <div>
-            <h3 className="flex items-center gap-2 font-bold text-cyber-text">
-              {isCompleted ? (
-                <>
-                  <CheckCircle2 className="text-cyber-green" size={20} />
-                  Mission Completed
-                </>
-              ) : (
-                <>
-                  <Trophy className="text-cyber-green" size={20} />
-                  Ready to complete this mission?
-                </>
-              )}
-            </h3>
+          <div className="flex items-center gap-3">
+            <ShieldCheck
+              className="text-cyber-green"
+              size={24}
+            />
 
-            <p className="mt-2 text-xs text-cyber-muted">
-              {isCompleted
-                ? 'Your XP reward has already been recorded.'
-                : 'Review the objectives before confirming completion.'}
-            </p>
+            <div>
+              <h2 className="text-xl font-bold text-cyber-text">
+                {passwordChallenge.title}
+              </h2>
+
+              <p className="mt-1 text-xs text-cyber-muted">
+                {passwordChallenge.instructions}
+              </p>
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleComplete}
-            disabled={isCompleted}
-            className="rounded-xl border border-cyber-green/30 bg-cyber-green px-6 py-3 text-sm font-bold text-cyber-bg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isCompleted ? 'Already Completed' : 'Complete Mission'}
-          </button>
+          <div className="mt-6 space-y-7">
 
-        </div>
+            {passwordChallenge.questions.map((question, index) => {
+              const questionResult = result?.results.find(
+                (item) => item.questionId === question.id
+              )
 
-        {feedback && (
-          <div
-            role="status"
-            className="mt-5 rounded-xl border border-cyber-green/20 bg-cyber-green/10 p-4 text-sm text-cyber-green"
-          >
-            {feedback.message}
+              return (
+                <div
+                  key={question.id}
+                  className="rounded-xl border border-cyber-border bg-cyber-card p-5"
+                >
+
+                  <p className="text-xs font-semibold text-cyber-green">
+                    QUESTION {index + 1} OF {passwordChallenge.questions.length}
+                  </p>
+
+                  <h3 className="mt-3 font-semibold text-cyber-text">
+                    {question.question}
+                  </h3>
+
+                  <div className="mt-4 space-y-3">
+
+                    {question.options.map((option, optionIndex) => {
+                      const selected =
+                        answers[question.id] === optionIndex
+
+                      const correct =
+                        questionResult?.correctAnswer === optionIndex
+
+                      const wrong =
+                        questionResult?.selectedAnswer === optionIndex &&
+                        !questionResult.isCorrect
+
+                      return (
+                        <button
+                          key={optionIndex}
+                          type="button"
+                          onClick={() =>
+                            handleAnswer(question.id, optionIndex)
+                          }
+                          disabled={Boolean(result?.passed) || isCompleted && Boolean(result?.passed)}
+                          className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left text-sm transition ${
+                            correct && result
+                              ? 'border-cyber-green bg-cyber-green/10 text-cyber-green'
+                              : wrong
+                                ? 'border-red-500 bg-red-500/10 text-red-400'
+                                : selected
+                                  ? 'border-cyber-green bg-cyber-green/10 text-cyber-text'
+                                  : 'border-cyber-border text-cyber-muted hover:border-cyber-green/50'
+                          }`}
+                        >
+
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current text-xs">
+                            {String.fromCharCode(65 + optionIndex)}
+                          </span>
+
+                          <span className="flex-1">
+                            {option}
+                          </span>
+
+                          {result && correct && (
+                            <CheckCircle2 size={17} />
+                          )}
+
+                          {result && wrong && (
+                            <XCircle size={17} />
+                          )}
+
+                        </button>
+                      )
+                    })}
+
+                  </div>
+
+                  {questionResult && (
+                    <div className="mt-4 rounded-lg border border-cyber-border bg-cyber-surface p-4">
+
+                      <p className={`text-xs font-bold ${
+                        questionResult.isCorrect
+                          ? 'text-cyber-green'
+                          : 'text-red-400'
+                      }`}>
+                        {questionResult.isCorrect
+                          ? 'CORRECT ANSWER'
+                          : 'INCORRECT ANSWER'}
+                      </p>
+
+                      <p className="mt-2 text-xs leading-6 text-cyber-muted">
+                        {questionResult.explanation}
+                      </p>
+
+                    </div>
+                  )}
+
+                </div>
+              )
+            })}
+
           </div>
-        )}
 
-        {!isCompleted && (
-          <p className="mt-4 text-[11px] leading-5 text-cyber-muted">
-            MVP note: Completion currently uses your confirmation.
-            Actual challenge and answer validation will be implemented
-            in the challenge-engine phase.
-          </p>
-        )}
+          {result && (
+            <div className="mt-6 rounded-xl border border-cyber-border bg-cyber-card p-5">
 
-      </section>
+              <p className="text-xs font-semibold text-cyber-muted">
+                ASSESSMENT RESULT
+              </p>
+
+              <p className="mt-2 text-3xl font-bold text-cyber-text">
+                {result.score}/{result.totalQuestions}
+              </p>
+
+              <p className="mt-2 text-sm text-cyber-muted">
+                {result.percentage}% accuracy
+              </p>
+
+              <div className="mt-4 h-2 overflow-hidden rounded-full bg-cyber-border">
+                <div
+                  className="h-full rounded-full bg-cyber-green transition-all"
+                  style={{ width: `${result.percentage}%` }}
+                />
+              </div>
+
+              <p className={`mt-4 text-sm font-semibold ${
+                result.passed
+                  ? 'text-cyber-green'
+                  : 'text-red-400'
+              }`}>
+                {result.passed
+                  ? 'Assessment passed!'
+                  : 'Assessment failed. Review and try again.'}
+              </p>
+
+            </div>
+          )}
+
+          {feedback && (
+            <div
+              role="status"
+              className={`mt-5 rounded-xl border p-4 text-sm ${
+                feedback.type === 'success'
+                  ? 'border-cyber-green/20 bg-cyber-green/10 text-cyber-green'
+                  : feedback.type === 'error'
+                    ? 'border-red-500/20 bg-red-500/10 text-red-400'
+                    : 'border-cyber-border bg-cyber-card text-cyber-muted'
+              }`}
+            >
+              {feedback.message}
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-wrap gap-3">
+
+            <button
+              type="button"
+              onClick={handlePasswordSubmit}
+              disabled={Boolean(result?.passed)}
+              className="flex-1 rounded-xl bg-cyber-green px-6 py-3 text-sm font-bold text-cyber-bg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Submit Assessment
+            </button>
+
+            <button
+              type="button"
+              onClick={resetChallenge}
+              className="flex items-center justify-center gap-2 rounded-xl border border-cyber-border px-5 py-3 text-sm font-semibold text-cyber-muted hover:border-cyber-green hover:text-cyber-green"
+            >
+              <RotateCcw size={16} />
+              Retry
+            </button>
+
+          </div>
+
+        </section>
+      )}
+
+      {/* Other mission completion */}
+
+      {!isPasswordMission && (
+        <section className="rounded-2xl border border-cyber-green/20 bg-cyber-green/5 p-6">
+
+          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+
+            <div>
+              <h3 className="flex items-center gap-2 font-bold text-cyber-text">
+                {isCompleted ? (
+                  <>
+                    <CheckCircle2 className="text-cyber-green" size={20} />
+                    Mission Completed
+                  </>
+                ) : (
+                  <>
+                    <Trophy className="text-cyber-green" size={20} />
+                    Ready to complete this mission?
+                  </>
+                )}
+              </h3>
+
+              <p className="mt-2 text-xs text-cyber-muted">
+                {isCompleted
+                  ? 'Your XP reward has already been recorded.'
+                  : 'Challenge validation will be implemented in its respective module.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGenericComplete}
+              disabled={isCompleted}
+              className="rounded-xl border border-cyber-green/30 bg-cyber-green px-6 py-3 text-sm font-bold text-cyber-bg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isCompleted ? 'Already Completed' : 'Complete Mission'}
+            </button>
+
+          </div>
+
+        </section>
+      )}
 
     </div>
   )
