@@ -5,18 +5,15 @@ import {
   Zap,
   ShieldCheck,
   Target,
-  Flame,
+  Flag,
   ArrowUpRight,
   Clock3,
   Trophy,
   Activity,
 } from 'lucide-react'
 
-import {
-  playerStats,
-  dashboardMissions,
-  recentActivity,
-} from '../data/dashboard'
+import { useProgress } from '../hooks/useProgress'
+import { getRecentActivity } from '../data/dashboard'
 
 import XPBar from '../components/XPBar'
 import MissionCard from '../components/MissionCard'
@@ -28,9 +25,7 @@ function StatCard({ title, value, subtitle, icon: Icon, color }) {
       <div className="flex items-center justify-between">
 
         <div>
-          <p className="text-sm text-cyber-muted">
-            {title}
-          </p>
+          <p className="text-sm text-cyber-muted">{title}</p>
 
           <h3 className="mt-2 text-3xl font-bold tracking-tight text-cyber-text">
             {value}
@@ -52,16 +47,13 @@ function StatCard({ title, value, subtitle, icon: Icon, color }) {
 }
 
 function Dashboard() {
-  const stats = playerStats
+  const { progress, missions, stats } = useProgress()
 
-  const completedMissions = dashboardMissions.filter(
-    (mission) => mission.status === 'completed'
-  ).length
+  const recentActivity = getRecentActivity(progress, missions)
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8 px-5 py-8 sm:px-8">
 
-      {/* Welcome section */}
       <section className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
 
         <div>
@@ -79,29 +71,24 @@ function Dashboard() {
         </div>
 
         <div className="flex items-center gap-2 self-start rounded-full border border-cyber-green/20 bg-cyber-green/5 px-4 py-2 sm:self-auto">
-
-          <Activity
-            size={16}
-            className="text-cyber-green"
-          />
+          <Activity size={16} className="text-cyber-green" />
 
           <span className="text-xs font-semibold text-cyber-green">
             Training Active
           </span>
-
         </div>
 
       </section>
 
-      {/* Statistics */}
       <section>
+
         <div className="mb-4">
           <h2 className="text-lg font-bold text-cyber-text">
             Performance Overview
           </h2>
 
           <p className="mt-1 text-xs text-cyber-muted">
-            Your cybersecurity learning statistics.
+            Your actual cybersecurity learning statistics.
           </p>
         </div>
 
@@ -126,23 +113,23 @@ function Dashboard() {
           <StatCard
             title="Missions Completed"
             value={String(stats.completedMissions).padStart(2, '0')}
-            subtitle={`${stats.totalMissions} missions in the training catalog`}
+            subtitle={`Out of ${stats.totalMissions} missions`}
             icon={Target}
             color="bg-cyber-blue/10 text-cyber-blue"
           />
 
           <StatCard
-            title="Learning Streak"
-            value={`${stats.dayStreak} Days`}
-            subtitle="Keep your momentum going"
-            icon={Flame}
+            title="Missions Remaining"
+            value={String(stats.remainingMissions).padStart(2, '0')}
+            subtitle="Challenges waiting for you"
+            icon={Flag}
             color="bg-orange-400/10 text-orange-400"
           />
 
         </div>
+
       </section>
 
-      {/* Progress and activity */}
       <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
 
         <div className="space-y-5 xl:col-span-2">
@@ -153,7 +140,6 @@ function Dashboard() {
             level={stats.level}
           />
 
-          {/* Achievement preview */}
           <div className="rounded-2xl border border-cyber-border bg-cyber-surface p-5">
 
             <div className="flex items-center gap-3">
@@ -168,76 +154,78 @@ function Dashboard() {
                 </h3>
 
                 <p className="mt-1 text-xs text-cyber-muted">
-                  Complete more missions to unlock achievements.
+                  Complete missions to unlock achievements.
                 </p>
               </div>
 
             </div>
 
+            <Link
+              to="/achievements"
+              className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-cyber-green hover:underline"
+            >
+              View achievements
+              <ArrowUpRight size={14} />
+            </Link>
+
           </div>
 
         </div>
 
-        {/* Recent activity */}
         <div className="rounded-2xl border border-cyber-border bg-cyber-surface p-5">
 
           <div className="mb-5 flex items-center justify-between">
-
             <h3 className="font-bold text-cyber-text">
               Recent Activity
             </h3>
 
-            <Clock3
-              size={17}
-              className="text-cyber-muted"
-            />
-
+            <Clock3 size={17} className="text-cyber-muted" />
           </div>
 
-          <div className="space-y-5">
+          {recentActivity.length > 0 ? (
+            <div className="space-y-5">
 
-            {recentActivity.map((activity) => (
-              <div
-                key={activity.id}
-                className="flex gap-3"
-              >
+              {recentActivity.map((activity) => (
+                <div key={activity.id} className="flex gap-3">
 
-                <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-cyber-green shadow-[0_0_8px_#A3FF68]" />
+                  <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-cyber-green shadow-[0_0_8px_#A3FF68]" />
 
-                <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1">
 
-                  <p className="text-sm font-medium text-cyber-text">
-                    {activity.title}
-                  </p>
+                    <p className="text-sm font-medium text-cyber-text">
+                      {activity.title}
+                    </p>
 
-                  <p className="mt-1 text-xs text-cyber-muted">
-                    {activity.description}
-                  </p>
+                    <p className="mt-1 text-xs text-cyber-muted">
+                      {activity.description}
+                    </p>
 
-                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] text-cyber-muted">
+                        {activity.time}
+                      </span>
 
-                    <span className="text-[10px] text-cyber-muted">
-                      {activity.time}
-                    </span>
-
-                    <span className="text-[10px] font-semibold text-cyber-green">
-                      {activity.xp}
-                    </span>
+                      <span className="text-[10px] font-semibold text-cyber-green">
+                        {activity.xp}
+                      </span>
+                    </div>
 
                   </div>
 
                 </div>
+              ))}
 
-              </div>
-            ))}
-
-          </div>
+            </div>
+          ) : (
+            <p className="text-sm leading-6 text-cyber-muted">
+              No missions completed yet. Your activity will appear here.
+            </p>
+          )}
 
         </div>
 
       </section>
 
-      {/* Missions */}
       <section>
 
         <div className="mb-5 flex items-end justify-between gap-3">
@@ -256,9 +244,11 @@ function Dashboard() {
             </p>
           </div>
 
-          <Link to="/missions">
+          <Link
+            to="/missions"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-cyber-green hover:underline"
+          >
             View all
-
             <ArrowUpRight size={15} />
           </Link>
 
@@ -266,7 +256,7 @@ function Dashboard() {
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
 
-          {dashboardMissions.map((mission) => (
+          {missions.map((mission) => (
             <MissionCard
               key={mission.id}
               mission={mission}
