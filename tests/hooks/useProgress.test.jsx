@@ -1,4 +1,3 @@
-
 // @vitest-environment jsdom
 
 import {
@@ -19,10 +18,17 @@ import {
 
 import { useProgress } from '../../src/hooks/useProgress'
 import { missions } from '../../src/data/missions'
-import { STORAGE_KEY } from '../../src/engine/progress'
+import {
+  STORAGE_KEY,
+  completeMission as completeMissionEngine,
+} from '../../src/engine/progress'
 
 const availableMission = missions.find(
   (mission) => mission.status !== 'completed'
+)
+
+const secondMission = missions.find(
+  (mission) => mission.id !== availableMission.id
 )
 
 describe('useProgress', () => {
@@ -218,5 +224,58 @@ describe('useProgress', () => {
     expect(
       completedIds.filter((id) => id === availableMission.id)
     ).toHaveLength(1)
+  })
+
+  it('synchronizes valid progress received from another browser tab', async () => {
+    const { result } = renderHook(() => useProgress())
+
+    const incomingResult = completeMissionEngine(
+      result.current.progress,
+      secondMission.id,
+      missions
+    )
+
+    expect(incomingResult.missionNotFound).toBe(false)
+
+    const incomingProgress = incomingResult.progress
+
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: STORAGE_KEY,
+          newValue: JSON.stringify(incomingProgress),
+        })
+      )
+    })
+
+    await waitFor(() => {
+      expect(result.current.progress.completedMissionIds)
+        .toContain(secondMission.id)
+
+      expect(result.current.storageStatus).toBe('valid')
+    })
+  })
+
+  it('marks progress as corrupt when another tab sends malformed JSON', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const { result } = renderHook(() => useProgress())
+
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: STORAGE_KEY,
+          newValue: '{invalid-json',
+        })
+      )
+    })
+
+    await waitFor(() => {
+      expect(result.current.storageStatus).toBe('corrupt')
+      expect(result.current.persistenceStatus).toBe('corrupt')
+      expect(result.current.recoveryIssues).toEqual([
+        { code: 'INVALID_STORAGE_EVENT' },
+      ])
+    })
   })
 })
