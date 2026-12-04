@@ -45,10 +45,13 @@ function MissionDetails() {
   }
 
   const isCompleted = mission.status === 'completed'
+
   const isPasswordMission =
     mission.id === 'password-security'
 
   function handleAnswer(questionId, answerIndex) {
+    if (result?.passed) return
+
     setAnswers((previous) => ({
       ...previous,
       [questionId]: answerIndex,
@@ -62,7 +65,8 @@ function MissionDetails() {
     const questions = passwordChallenge.questions
 
     const allAnswered = questions.every(
-      (question) => answers[question.id] !== undefined
+      (question) =>
+        answers[question.id] !== undefined
     )
 
     if (!allAnswered) {
@@ -124,31 +128,6 @@ function MissionDetails() {
     setAnswers({})
     setResult(null)
     setFeedback(null)
-  }
-
-  function handleGenericComplete() {
-    const completion = completeMission(mission.id)
-
-    if (completion.alreadyCompleted) {
-      setFeedback({
-        type: 'info',
-        message: 'This mission has already been completed.',
-      })
-      return
-    }
-
-    if (completion.missionNotFound) {
-      setFeedback({
-        type: 'error',
-        message: 'Mission could not be found.',
-      })
-      return
-    }
-
-    setFeedback({
-      type: 'success',
-      message: `Mission completed! You earned ${completion.awardedXP} XP.`,
-    })
   }
 
   return (
@@ -272,6 +251,7 @@ function MissionDetails() {
         <section className="rounded-2xl border border-cyber-border bg-cyber-surface p-6 sm:p-8">
 
           <div className="flex items-center gap-3">
+
             <ShieldCheck
               className="text-cyber-green"
               size={24}
@@ -286,6 +266,7 @@ function MissionDetails() {
                 {passwordChallenge.instructions}
               </p>
             </div>
+
           </div>
 
           <div className="mt-6 space-y-7">
@@ -329,7 +310,7 @@ function MissionDetails() {
                           onClick={() =>
                             handleAnswer(question.id, optionIndex)
                           }
-                          disabled={Boolean(result?.passed) || isCompleted && Boolean(result?.passed)}
+                          disabled={Boolean(result?.passed)}
                           className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left text-sm transition ${
                             correct && result
                               ? 'border-cyber-green bg-cyber-green/10 text-cyber-green'
@@ -389,6 +370,8 @@ function MissionDetails() {
 
           </div>
 
+          {/* Assessment result */}
+
           {result && (
             <div className="mt-6 rounded-xl border border-cyber-border bg-cyber-card p-5">
 
@@ -405,10 +388,14 @@ function MissionDetails() {
               </p>
 
               <div className="mt-4 h-2 overflow-hidden rounded-full bg-cyber-border">
+
                 <div
                   className="h-full rounded-full bg-cyber-green transition-all"
-                  style={{ width: `${result.percentage}%` }}
+                  style={{
+                    width: `${result.percentage}%`,
+                  }}
                 />
+
               </div>
 
               <p className={`mt-4 text-sm font-semibold ${
@@ -424,6 +411,8 @@ function MissionDetails() {
             </div>
           )}
 
+          {/* Feedback */}
+
           {feedback && (
             <div
               role="status"
@@ -438,6 +427,8 @@ function MissionDetails() {
               {feedback.message}
             </div>
           )}
+
+          {/* Assessment controls */}
 
           <div className="mt-6 flex flex-wrap gap-3">
 
@@ -464,43 +455,52 @@ function MissionDetails() {
         </section>
       )}
 
-      {/* Other mission completion */}
+      {/* Other missions: validation not implemented yet */}
 
       {!isPasswordMission && (
-        <section className="rounded-2xl border border-cyber-green/20 bg-cyber-green/5 p-6">
+        <section className="rounded-2xl border border-cyber-border bg-cyber-surface p-6 sm:p-8">
 
-          <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
 
             <div>
+
               <h3 className="flex items-center gap-2 font-bold text-cyber-text">
+
                 {isCompleted ? (
                   <>
-                    <CheckCircle2 className="text-cyber-green" size={20} />
+                    <CheckCircle2
+                      className="text-cyber-green"
+                      size={20}
+                    />
                     Mission Completed
                   </>
                 ) : (
                   <>
-                    <Trophy className="text-cyber-green" size={20} />
-                    Ready to complete this mission?
+                    <Trophy
+                      className="text-cyber-purple"
+                      size={20}
+                    />
+                    Challenge Under Development
                   </>
                 )}
+
               </h3>
 
-              <p className="mt-2 text-xs text-cyber-muted">
+              <p className="mt-2 text-sm leading-6 text-cyber-muted">
+
                 {isCompleted
-                  ? 'Your XP reward has already been recorded.'
-                  : 'Challenge validation will be implemented in its respective module.'}
+                  ? 'Your previous XP reward has already been recorded.'
+                  : 'The interactive challenge and assessment system for this mission is not available yet.'}
+
               </p>
+
             </div>
 
-            <button
-              type="button"
-              onClick={handleGenericComplete}
-              disabled={isCompleted}
-              className="rounded-xl border border-cyber-green/30 bg-cyber-green px-6 py-3 text-sm font-bold text-cyber-bg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isCompleted ? 'Already Completed' : 'Complete Mission'}
-            </button>
+            {!isCompleted && (
+              <span className="shrink-0 rounded-lg border border-cyber-border bg-cyber-card px-4 py-3 text-xs font-semibold text-cyber-muted">
+                Validation Pending
+              </span>
+            )}
 
           </div>
 
