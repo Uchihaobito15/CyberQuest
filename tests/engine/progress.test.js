@@ -4,6 +4,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 import {
+  mergeProgress,
+  resetProgress,
+} from '../../src/engine/progress'
+
+import {
   STORAGE_KEY,
   createInitialProgress,
   loadProgress,
@@ -38,6 +43,115 @@ describe('Progress Engine', () => {
     localStorage.clear()
   })
 
+
+it('resets all completed missions and advances the reset generation', () => {
+  saveProgress({
+    completedMissionIds: ['password-security'],
+    completedAt: {
+      'password-security': 123456789,
+    },
+    resetVersion: 0,
+    resetId: '',
+  })
+
+  const result = resetProgress(testMissions)
+
+  expect(result.success).toBe(true)
+  expect(result.progress.completedMissionIds).toEqual([])
+  expect(result.progress.completedAt).toEqual({})
+  expect(result.progress.resetVersion).toBe(1)
+  expect(result.progress.resetId).toBeTruthy()
+})
+
+
+
+it('does not restore old completions when a newer reset wins', () => {
+  const oldProgress = {
+    completedMissionIds: ['password-security'],
+    completedAt: { 'password-security': 123456789 },
+    resetVersion: 1,
+    resetId: 'old-reset',
+  }
+
+  const newReset = {
+    completedMissionIds: [],
+    completedAt: {},
+    resetVersion: 2,
+    resetId: 'new-reset',
+  }
+
+  const merged = mergeProgress(oldProgress, newReset, testMissions)
+
+  expect(merged.completedMissionIds).toEqual([])
+  expect(merged.resetVersion).toBe(2)
+})
+
+it('ignores an older reset generation', () => {
+  const current = {
+    completedMissionIds: ['phishing-detection'],
+    completedAt: { 'phishing-detection': 123456789 },
+    resetVersion: 3,
+    resetId: 'current-reset',
+  }
+
+  const stale = {
+    completedMissionIds: ['password-security'],
+    completedAt: { 'password-security': 123456789 },
+    resetVersion: 2,
+    resetId: 'old-reset',
+  }
+
+  const merged = mergeProgress(current, stale, testMissions)
+
+  expect(merged.completedMissionIds).toEqual(['phishing-detection'])
+  expect(merged.resetVersion).toBe(3)
+})
+
+it('merges completions from the same reset identity', () => {
+  const first = {
+    completedMissionIds: ['password-security'],
+    completedAt: { 'password-security': 111 },
+    resetVersion: 1,
+    resetId: 'same-reset',
+  }
+
+  const second = {
+    completedMissionIds: ['phishing-detection'],
+    completedAt: { 'phishing-detection': 222 },
+    resetVersion: 1,
+    resetId: 'same-reset',
+  }
+
+  const merged = mergeProgress(first, second, testMissions)
+
+  expect(merged.completedMissionIds).toEqual([
+    'password-security',
+    'phishing-detection',
+  ])
+})
+
+it('uses reset ID to resolve equal-generation reset conflicts', () => {
+  const first = {
+    completedMissionIds: ['password-security'],
+    completedAt: { 'password-security': 111 },
+    resetVersion: 2,
+    resetId: 'reset-a',
+  }
+
+  const second = {
+    completedMissionIds: [],
+    completedAt: {},
+    resetVersion: 2,
+    resetId: 'reset-z',
+  }
+
+  const merged = mergeProgress(first, second, testMissions)
+
+  expect(merged.completedMissionIds).toEqual([])
+  expect(merged.resetId).toBe('reset-z')
+})
+
+
   afterEach(() => {
     localStorage.clear()
     vi.restoreAllMocks()
@@ -71,7 +185,11 @@ describe('Progress Engine', () => {
 
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY))
 
-    expect(stored).toEqual(progress)
+    expect(stored).toEqual({
+  ...progress,
+  resetVersion: 0,
+  resetId: '',
+})
   })
 
   it('restores valid saved progress', () => {
