@@ -243,4 +243,3 @@ describe('CyberQuest Progress Integration', () => {
     expect(screen.getAllByText('Locked')).toHaveLength(4)
   })
 })
-
