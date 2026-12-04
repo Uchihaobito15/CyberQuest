@@ -1,5 +1,6 @@
 
 import { phishingChallenge } from '../missions/phishing.js'
+import { logAnalysisChallenge } from '../missions/logAnalysis.js'
 
 export function validatePasswordChallenge(answers = {}, questions = []) {
   // Safely normalize incoming data.
@@ -258,5 +259,111 @@ export function validatePhishingChallenge(answers = {}) {
       totalScore >= challenge.passingScore
     ),
     results: investigationResults,
+  }
+}
+
+// Log-analysis mission: all questions in all three cases must be correct.
+// Answers are grouped as answers[challengeId][questionId] = optionId.
+export function validateLogAnalysisChallenge(
+  answers = {},
+  challenge = logAnalysisChallenge
+) {
+  const validAnswers = normalizeAnswers(answers)
+  const validChallenges = Array.isArray(challenge?.challenges)
+    ? challenge.challenges
+    : []
+
+  const results = validChallenges.map((caseFile) => {
+    const caseAnswers = normalizeAnswers(validAnswers[caseFile.id])
+    const questions = Array.isArray(caseFile.questions)
+      ? caseFile.questions
+      : []
+
+    const questionResults = questions.map((question) => {
+      const options = Array.isArray(question.options)
+        ? question.options
+        : []
+      const selectedAnswer = caseAnswers[question.id]
+      const selectedOption = options.find(
+        (option) => option.id === selectedAnswer
+      )
+      const answered = Boolean(selectedOption)
+      const isCorrect = Boolean(
+        answered && selectedAnswer === question.correctOptionId
+      )
+
+      return {
+        questionId: question.id,
+        label: question.label,
+        selectedAnswer: answered ? selectedAnswer : null,
+        correctAnswer: question.correctOptionId ?? null,
+        answered,
+        isCorrect,
+        explanation: question.explanation || '',
+        evidence: question.evidence || '',
+        feedback: answered
+          ? (selectedOption.feedback || question.explanation || '')
+          : 'Select an answer to complete this question.',
+      }
+    })
+
+    const score = questionResults.filter((item) => item.isCorrect).length
+    const answeredQuestions = questionResults.filter(
+      (item) => item.answered
+    ).length
+    const totalQuestions = questionResults.length
+
+    return {
+      challengeId: caseFile.id,
+      title: caseFile.title,
+      completed: (
+        totalQuestions > 0 &&
+        answeredQuestions === totalQuestions
+      ),
+      score,
+      totalQuestions,
+      answeredQuestions,
+      results: questionResults,
+    }
+  })
+
+  const totalQuestions = results.reduce(
+    (total, item) => total + item.totalQuestions,
+    0
+  )
+  const score = results.reduce(
+    (total, item) => total + item.score,
+    0
+  )
+  const answeredQuestions = results.reduce(
+    (total, item) => total + item.answeredQuestions,
+    0
+  )
+  const completedChallenges = results.filter(
+    (item) => item.completed
+  ).length
+  const totalChallenges = validChallenges.length
+  const completed = (
+    totalQuestions > 0 &&
+    totalChallenges > 0 &&
+    completedChallenges === totalChallenges
+  )
+
+  return {
+    score,
+    totalQuestions,
+    answeredQuestions,
+    percentage: totalQuestions > 0
+      ? Math.round((score / totalQuestions) * 100)
+      : 0,
+    passingScore: totalQuestions,
+    completedChallenges,
+    totalChallenges,
+    completed,
+    passed: (
+      completed &&
+      score === totalQuestions
+    ),
+    results,
   }
 }
