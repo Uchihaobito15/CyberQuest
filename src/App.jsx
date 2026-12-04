@@ -1,4 +1,6 @@
 
+import Dashboard from './pages/Dashboard'
+
 import { useState } from 'react'
 import {
   Routes,
@@ -91,15 +93,9 @@ function App() {
           <Routes>
 
             <Route
-              path="/"
-              element={
-                <PagePlaceholder
-                  title="Dashboard"
-                  description="Your cybersecurity command center."
-                  icon={LayoutDashboard}
-                />
-              }
-            />
+  path="/"
+  element={<Dashboard />}
+/>
 
             <Route
               path="/missions"
