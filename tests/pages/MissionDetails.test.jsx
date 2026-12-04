@@ -5,10 +5,16 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 
 import MissionDetails from '../../src/pages/MissionDetails'
 import { passwordChallenge } from '../../src/missions/password'
+import { phishingChallenge } from '../../src/missions/phishing'
 
-const { mockCompleteMission, mockIsCompleted } = vi.hoisted(() => ({
+const {
+  mockCompleteMission,
+  mockIsCompleted,
+  mockPhishingIsCompleted,
+} = vi.hoisted(() => ({
   mockCompleteMission: vi.fn(),
   mockIsCompleted: { value: false },
+  mockPhishingIsCompleted: { value: false },
 }))
 
 vi.mock('../../src/hooks/useProgress', () => ({
@@ -32,7 +38,7 @@ vi.mock('../../src/hooks/useProgress', () => ({
         category: 'THREAT DETECTION',
         difficulty: 'Medium',
         xpReward: 150,
-        status: 'available',
+        status: mockPhishingIsCompleted.value ? 'completed' : 'available',
         description: 'Test phishing description',
         objectives: ['Identify suspicious senders'],
         estimatedTime: '10–15 minutes',
@@ -79,17 +85,70 @@ function selectAnswers(correct = true) {
   })
 }
 
+function selectPhishingAnswers(investigation) {
+  const questions = [
+    ...investigation.checks,
+    {
+      ...investigation.classification,
+      id: 'classification',
+      label: 'Final Classification',
+      correctOptionId: investigation.classification.correctAnswer,
+    },
+  ]
+
+  questions.forEach((question) => {
+    const correctOption = question.options.find(
+      (option) => option.id === question.correctOptionId
+    )
+
+    expect(correctOption).toBeDefined()
+
+    const heading = screen.getByRole('heading', {
+      name: question.label,
+    })
+
+    const card = heading.closest('.rounded-xl')
+
+    const optionText = within(card).getByText(
+      correctOption.text,
+      { exact: true }
+    )
+
+    fireEvent.click(optionText.closest('button'))
+  })
+}
+
+function completePhishingChallenge() {
+  phishingChallenge.investigations.forEach((investigation, index) => {
+    selectPhishingAnswers(investigation)
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Submit Investigation' })
+    )
+
+    if (index < phishingChallenge.investigations.length - 1) {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Next Investigation' })
+      )
+    }
+  })
+}
+
 describe('MissionDetails Page', () => {
   beforeEach(() => {
     mockCompleteMission.mockReset()
-    mockCompleteMission.mockReturnValue({
-      awardedXP: 100,
+
+    mockCompleteMission.mockImplementation((missionId) => ({
+      awardedXP: missionId === 'phishing-detection' ? 150 : 100,
       alreadyCompleted: false,
       missionNotFound: false,
-    })
+    }))
 
     mockIsCompleted.value = false
+    mockPhishingIsCompleted.value = false
   })
+
+  // PASSWORD SECURITY TESTS
 
   it('renders the Password Security mission', () => {
     renderMission()
@@ -202,23 +261,101 @@ describe('MissionDetails Page', () => {
     )
   })
 
-  it('shows the development notice for other missions', () => {
+  // PHISHING DETECTION TESTS
+
+  it('renders the actual phishing investigation challenge', () => {
     renderMission('phishing-detection')
 
     expect(
-      screen.getByText('Challenge Under Development')
+      screen.getByRole('heading', { name: 'Phishing Detection' })
     ).toBeInTheDocument()
 
     expect(
-      screen.getByText('Validation Pending')
+      screen.getByRole('heading', {
+        name: phishingChallenge.title,
+      })
     ).toBeInTheDocument()
 
     expect(
-      screen.queryByRole('button', { name: 'Submit Assessment' })
-    ).not.toBeInTheDocument()
+      screen.getByText('150 XP Reward')
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByText('Email Evidence')
+    ).toBeInTheDocument()
+  })
+
+  it('renders all four questions in the first phishing investigation', () => {
+    renderMission('phishing-detection')
+
+    const investigation = phishingChallenge.investigations[0]
+
+    investigation.checks.forEach((question) => {
+      expect(
+        screen.getByRole('heading', { name: question.label })
+      ).toBeInTheDocument()
+    })
+
+    expect(
+      screen.getByRole('heading', { name: 'Final Classification' })
+    ).toBeInTheDocument()
+  })
+
+  it('does not submit a phishing investigation with unanswered questions', () => {
+    renderMission('phishing-detection')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Submit Investigation' })
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Complete all four investigation questions before submitting.'
+    )
 
     expect(mockCompleteMission).not.toHaveBeenCalled()
   })
+
+  it('awards exactly 150 XP after passing all three phishing investigations', () => {
+    renderMission('phishing-detection')
+
+    completePhishingChallenge()
+
+    expect(
+      screen.getByText('MISSION PASSED')
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByText('You earned 150 XP!')
+    ).toBeInTheDocument()
+
+    expect(mockCompleteMission).toHaveBeenCalledTimes(1)
+
+    expect(mockCompleteMission).toHaveBeenCalledWith(
+      'phishing-detection'
+    )
+  })
+
+  it('does not award phishing XP again for an already completed mission', () => {
+    mockPhishingIsCompleted.value = true
+
+    renderMission('phishing-detection')
+
+    completePhishingChallenge()
+
+    expect(
+      screen.getByText('MISSION PASSED')
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByText(
+        'This mission was previously completed. No additional XP was awarded.'
+      )
+    ).toBeInTheDocument()
+
+    expect(mockCompleteMission).not.toHaveBeenCalled()
+  })
+
+  // ROUTING TEST
 
   it('redirects an unknown mission ID to the missions catalogue', () => {
     renderMission('unknown-mission')
