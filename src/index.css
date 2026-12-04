@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cyber-bg: #080b0a;
+  --color-cyber-surface: #111714;
+  --color-cyber-card: #151e19;
+  --color-cyber-border: #26352b;
+
+  --color-cyber-green: #a3ff68;
+  --color-cyber-green-dark: #72d943;
+
+  --color-cyber-purple: #a78bfa;
+  --color-cyber-blue: #60a5fa;
+
+  --color-cyber-text: #e8f1eb;
+  --color-cyber-muted: #84948a;
+
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--color-cyber-bg);
+  color: var(--color-cyber-text);
+  font-family: var(--font-sans);
+}
+
+button {
+  cursor: pointer;
+}
+
+::selection {
+  background: var(--color-cyber-green);
+  color: #080b0a;
+}
