@@ -29,9 +29,9 @@ export const achievements = [
   {
     id: 'cyber-veteran',
     title: 'Cyber Veteran',
-    description: 'Reach level 10 in CyberQuest.',
+    description: 'Reach level 2 in CyberQuest.',
     icon: 'shield',
     rarity: 'Legendary',
-    condition: ({ stats }) => stats.level >= 10,
+    condition: ({ stats }) => stats.level >= 2,
   },
 ]
