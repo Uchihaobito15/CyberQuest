@@ -12,34 +12,82 @@ import { missions as missionCatalogue } from '../data/missions'
 import {
   STORAGE_KEY,
   loadProgress,
+  loadProgressState,
   saveProgress,
   mergeProgress,
-  normalizeProgress,
+  validateProgress,
   resetProgress as resetProgressEngine,
   completeMission as completeMissionEngine,
   getPlayerProgress,
 } from '../engine/progress'
 
 export function useProgress() {
-  const [progress, setProgress] = useState(() =>
-    loadProgress(missionCatalogue)
+  const [initialState] = useState(() =>
+    loadProgressState(missionCatalogue)
+  )
+
+  const [progress, setProgress] = useState(
+    initialState.progress
   )
 
   const progressRef = useRef(progress)
 
-  const [persistenceStatus, setPersistenceStatus] =
-    useState('saving')
+  const [storageStatus, setStorageStatus] = useState(
+    initialState.storageStatus
+  )
+
+  const [recoveryIssues, setRecoveryIssues] = useState(
+    initialState.issues
+  )
+
+  const getInitialPersistenceStatus = () => {
+    if (initialState.storageStatus === 'corrupt') {
+      return 'corrupt'
+    }
+
+    if (initialState.storageStatus === 'unavailable') {
+      return 'error'
+    }
+
+    if (initialState.storageStatus === 'recovered') {
+      return 'recovered'
+    }
+
+    return 'saving'
+  }
+
+  const [persistenceStatus, setPersistenceStatus] = useState(
+    getInitialPersistenceStatus
+  )
+
+  const updateStorageStatus = useCallback((status, issues = []) => {
+    setStorageStatus(status)
+    setRecoveryIssues(issues)
+  }, [])
 
   useEffect(() => {
     progressRef.current = progress
   }, [progress])
 
+  // Persist only when storage is trustworthy.
   useEffect(() => {
+    if (
+      storageStatus === 'corrupt' ||
+      storageStatus === 'unavailable'
+    ) {
+      return
+    }
+
     const saved = saveProgress(progress, missionCatalogue)
 
-    setPersistenceStatus(saved ? 'saved' : 'error')
+    if (!saved) {
+      setPersistenceStatus('error')
+      return
+    }
 
-    if (!saved) return
+    setPersistenceStatus(
+      storageStatus === 'recovered' ? 'recovered' : 'saved'
+    )
 
     const persisted = loadProgress(missionCatalogue)
 
@@ -53,40 +101,55 @@ export function useProgress() {
       progressRef.current = merged
       setProgress(merged)
     }
-  }, [progress])
+  }, [progress, storageStatus])
 
+  // Synchronize validated changes from other browser tabs.
   useEffect(() => {
     const handleStorageChange = (event) => {
-      if (event.key !== STORAGE_KEY || !event.newValue) return
+      if (event.key !== STORAGE_KEY || !event.newValue) {
+        return
+      }
 
       try {
         const parsed = JSON.parse(event.newValue)
 
-        if (
-          !parsed ||
-          !Array.isArray(parsed.completedMissionIds)
-        ) {
-          return
-        }
-
-        const incoming = normalizeProgress(
+        const validation = validateProgress(
           parsed,
           missionCatalogue
         )
 
+        if (!validation.recoverable) {
+          updateStorageStatus('corrupt', validation.issues)
+          setPersistenceStatus('corrupt')
+          return
+        }
+
         const synchronized = mergeProgress(
           progressRef.current,
-          incoming,
+          validation.progress,
           missionCatalogue
         )
 
         progressRef.current = synchronized
         setProgress(synchronized)
+
+        if (!validation.valid) {
+          updateStorageStatus('recovered', validation.issues)
+          setPersistenceStatus('recovered')
+        } else {
+          updateStorageStatus('valid', [])
+        }
       } catch (error) {
         console.error(
           'Could not synchronize CyberQuest progress:',
           error
         )
+
+        updateStorageStatus('corrupt', [
+          { code: 'INVALID_STORAGE_EVENT' },
+        ])
+
+        setPersistenceStatus('corrupt')
       }
     }
 
@@ -95,7 +158,7 @@ export function useProgress() {
     return () => {
       window.removeEventListener('storage', handleStorageChange)
     }
-  }, [])
+  }, [updateStorageStatus])
 
   const completeMission = useCallback((missionId) => {
     const result = completeMissionEngine(
@@ -115,6 +178,7 @@ export function useProgress() {
     return result
   }, [])
 
+  // An explicit reset is allowed to replace corrupt storage.
   const resetProgress = useCallback(() => {
     const result = resetProgressEngine(missionCatalogue)
 
@@ -125,10 +189,12 @@ export function useProgress() {
 
     progressRef.current = result.progress
     setProgress(result.progress)
+
+    updateStorageStatus('valid', [])
     setPersistenceStatus('saved')
 
     return true
-  }, [])
+  }, [updateStorageStatus])
 
   const missions = useMemo(
     () =>
@@ -153,5 +219,7 @@ export function useProgress() {
     completeMission,
     resetProgress,
     persistenceStatus,
+    storageStatus,
+    recoveryIssues,
   }
 }

@@ -2,6 +2,7 @@
 import { calculatePlayerStats } from './scoring'
 
 export const STORAGE_KEY = 'cyberquest-progress-v1'
+export const RECOVERY_BACKUP_KEY = `${STORAGE_KEY}-recovery-backup`
 
 function normalizeResetVersion(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : 0
@@ -31,6 +32,173 @@ function createEmptyProgress(resetVersion, resetId) {
   }
 }
 
+export function validateProgress(rawProgress, missions) {
+  const issues = []
+
+  const unrecoverable = () => ({
+    valid: false,
+    recoverable: false,
+    progress: null,
+    issues,
+  })
+
+  if (
+    !rawProgress ||
+    typeof rawProgress !== 'object' ||
+    Array.isArray(rawProgress)
+  ) {
+    issues.push({ code: 'INVALID_ROOT' })
+    return unrecoverable()
+  }
+
+  if (!Array.isArray(missions)) {
+    issues.push({ code: 'INVALID_MISSION_CATALOGUE' })
+    return unrecoverable()
+  }
+
+  if (!Array.isArray(rawProgress.completedMissionIds)) {
+    issues.push({ code: 'INVALID_COMPLETED_MISSION_IDS' })
+    return unrecoverable()
+  }
+
+  const hasResetVersion =
+    Object.prototype.hasOwnProperty.call(
+      rawProgress,
+      'resetVersion'
+    )
+
+  const hasResetId =
+    Object.prototype.hasOwnProperty.call(
+      rawProgress,
+      'resetId'
+    )
+
+  let resetVersion = 0
+  let resetId = ''
+
+  // Legacy records had neither reset metadata field.
+  if (!hasResetVersion && !hasResetId) {
+    resetVersion = 0
+    resetId = ''
+  } else {
+    if (!hasResetVersion || !hasResetId) {
+      issues.push({ code: 'INCOMPLETE_RESET_METADATA' })
+      return unrecoverable()
+    }
+
+    if (
+      !Number.isSafeInteger(rawProgress.resetVersion) ||
+      rawProgress.resetVersion < 0 ||
+      typeof rawProgress.resetId !== 'string'
+    ) {
+      issues.push({ code: 'INVALID_RESET_METADATA' })
+      return unrecoverable()
+    }
+
+    resetVersion = rawProgress.resetVersion
+    resetId = rawProgress.resetId
+
+    if (
+      (resetVersion === 0 && resetId !== '') ||
+      (resetVersion > 0 && resetId.trim() === '')
+    ) {
+      issues.push({ code: 'INCONSISTENT_RESET_METADATA' })
+      return unrecoverable()
+    }
+  }
+
+  const validMissionIds = new Set(
+    missions.map((mission) => mission.id)
+  )
+
+  const completedMissionIds = []
+  const seenIds = new Set()
+
+  for (const id of rawProgress.completedMissionIds) {
+    if (typeof id !== 'string') {
+      issues.push({ code: 'INVALID_MISSION_ID' })
+      continue
+    }
+
+    if (seenIds.has(id)) {
+      issues.push({
+        code: 'DUPLICATE_MISSION_ID',
+        missionId: id,
+      })
+      continue
+    }
+
+    seenIds.add(id)
+
+    if (!validMissionIds.has(id)) {
+      issues.push({
+        code: 'UNKNOWN_MISSION_ID',
+        missionId: id,
+      })
+      continue
+    }
+
+    completedMissionIds.push(id)
+  }
+
+  const completedAt = {}
+
+  if (
+    !rawProgress.completedAt ||
+    typeof rawProgress.completedAt !== 'object' ||
+    Array.isArray(rawProgress.completedAt)
+  ) {
+    issues.push({ code: 'INVALID_COMPLETED_AT' })
+  } else {
+    for (const id of completedMissionIds) {
+      const timestamp = rawProgress.completedAt[id]
+
+      if (
+        typeof timestamp === 'number' &&
+        Number.isFinite(timestamp) &&
+        timestamp > 0
+      ) {
+        completedAt[id] = timestamp
+      } else {
+        issues.push({
+          code: 'MISSING_OR_INVALID_TIMESTAMP',
+          missionId: id,
+        })
+      }
+    }
+
+    for (const id of Object.keys(rawProgress.completedAt)) {
+      if (!validMissionIds.has(id)) {
+        issues.push({
+          code: 'UNKNOWN_TIMESTAMP_MISSION_ID',
+          missionId: id,
+        })
+      } else if (!seenIds.has(id)) {
+        issues.push({
+          code: 'ORPHAN_TIMESTAMP',
+          missionId: id,
+        })
+      }
+    }
+  }
+
+  return {
+    valid: issues.length === 0,
+    recoverable: true,
+    progress: {
+      completedMissionIds,
+      completedAt,
+      resetVersion,
+      resetId,
+    },
+    issues,
+  }
+}
+
+/**
+ * Normalizes already-trusted in-memory progress.
+ * Missing or invalid timestamps are omitted, never fabricated.
+ */
 export function normalizeProgress(progress, missions = null) {
   const validIds = missions
     ? new Set(missions.map((mission) => mission.id))
@@ -47,12 +215,15 @@ export function normalizeProgress(progress, missions = null) {
   const completedAt = {}
 
   ids.forEach((id) => {
-    const timestamp = Number(progress?.completedAt?.[id])
+    const timestamp = progress?.completedAt?.[id]
 
-    completedAt[id] =
-      Number.isFinite(timestamp) && timestamp > 0
-        ? timestamp
-        : Date.now()
+    if (
+      typeof timestamp === 'number' &&
+      Number.isFinite(timestamp) &&
+      timestamp > 0
+    ) {
+      completedAt[id] = timestamp
+    }
   })
 
   return {
@@ -104,11 +275,16 @@ export function mergeProgress(firstProgress, secondProgress, missions = null) {
   const completedAt = {}
 
   first.completedMissionIds.forEach((id) => {
-    completedAt[id] = first.completedAt[id]
+    if (first.completedAt[id] !== undefined) {
+      completedAt[id] = first.completedAt[id]
+    }
   })
 
   second.completedMissionIds.forEach((id) => {
-    if (completedAt[id] === undefined) {
+    if (
+      completedAt[id] === undefined &&
+      second.completedAt[id] !== undefined
+    ) {
       completedAt[id] = second.completedAt[id]
     }
   })
@@ -124,6 +300,73 @@ export function mergeProgress(firstProgress, secondProgress, missions = null) {
     completedAt,
     resetVersion: first.resetVersion,
     resetId: first.resetId,
+  }
+}
+
+/**
+ * Reads and classifies the persisted progress.
+ *
+ * empty: storage has no saved progress.
+ * valid: saved progress passes validation.
+ * recovered: some records can be safely recovered.
+ * corrupt: automatic recovery is unsafe.
+ * unavailable: browser storage could not be read.
+ */
+export function loadProgressState(missions) {
+  const initialProgress = createInitialProgress(missions)
+
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+
+    if (saved === null) {
+      return {
+        progress: initialProgress,
+        storageStatus: 'empty',
+        issues: [],
+      }
+    }
+
+    let parsed
+
+    try {
+      parsed = JSON.parse(saved)
+    } catch {
+      return {
+        progress: initialProgress,
+        storageStatus: 'corrupt',
+        issues: [{ code: 'INVALID_JSON' }],
+      }
+    }
+
+    const validation = validateProgress(parsed, missions)
+
+    if (!validation.recoverable) {
+      return {
+        progress: initialProgress,
+        storageStatus: 'corrupt',
+        issues: validation.issues,
+      }
+    }
+
+    const progress = mergeProgress(
+      initialProgress,
+      validation.progress,
+      missions
+    )
+
+    return {
+      progress,
+      storageStatus: validation.valid ? 'valid' : 'recovered',
+      issues: validation.issues,
+    }
+  } catch (error) {
+    console.error('Could not read CyberQuest progress:', error)
+
+    return {
+      progress: initialProgress,
+      storageStatus: 'unavailable',
+      issues: [{ code: 'STORAGE_READ_FAILED' }],
+    }
   }
 }
 
@@ -148,30 +391,83 @@ function readStoredProgress() {
 }
 
 export function loadProgress(missions) {
-  const initialProgress = createInitialProgress(missions)
-
-  try {
-    const saved = readStoredProgress()
-
-    if (!saved) return initialProgress
-
-    return mergeProgress(initialProgress, saved, missions)
-  } catch (error) {
-    console.error('Could not load CyberQuest progress:', error)
-    return initialProgress
-  }
+  return loadProgressState(missions).progress
 }
 
+/**
+ * Saves trusted progress.
+ *
+ * If existing storage contains recoverable corruption, its original
+ * raw value is backed up before the sanitized version replaces it.
+ *
+ * Unrecoverable storage is never automatically overwritten.
+ */
 export function saveProgress(progress, missions = null) {
   try {
     const incoming = normalizeProgress(progress, missions)
-    const saved = readStoredProgress()
+    const saved = localStorage.getItem(STORAGE_KEY)
 
-    const merged = saved
-      ? mergeProgress(saved, incoming, missions)
-      : incoming
+    if (saved === null) {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(incoming)
+      )
+      return true
+    }
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(merged))
+    let parsed
+
+    try {
+      parsed = JSON.parse(saved)
+    } catch {
+      return false
+    }
+
+    if (missions) {
+      const validation = validateProgress(parsed, missions)
+
+      if (!validation.recoverable) {
+        return false
+      }
+
+      const merged = mergeProgress(
+        validation.progress,
+        incoming,
+        missions
+      )
+
+      if (!validation.valid) {
+        const existingBackup = localStorage.getItem(
+          RECOVERY_BACKUP_KEY
+        )
+
+        if (existingBackup === null) {
+          // Preserve the original before replacing corrupted data.
+          localStorage.setItem(RECOVERY_BACKUP_KEY, saved)
+        }
+      }
+
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(merged)
+      )
+
+      return true
+    }
+
+    if (
+      !parsed ||
+      !Array.isArray(parsed.completedMissionIds)
+    ) {
+      return false
+    }
+
+    const merged = mergeProgress(parsed, incoming)
+
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(merged)
+    )
 
     return true
   } catch (error) {
@@ -180,6 +476,11 @@ export function saveProgress(progress, missions = null) {
   }
 }
 
+/**
+ * Explicit user-requested reset.
+ * Unlike automatic persistence, this operation is allowed to
+ * replace corrupted progress because the user deliberately requested it.
+ */
 export function resetProgress(missions) {
   try {
     const saved = readStoredProgress()
