@@ -23,6 +23,7 @@ import { useProgress } from '../hooks/useProgress'
 import { passwordChallenge } from '../missions/password'
 import { validatePasswordChallenge } from '../engine/validator'
 import PhishingChallenge from '../components/missions/PhishingChallenge'
+import LogAnalysisChallenge from '../components/missions/LogAnalysisChallenge'
 
 const difficultyStyles = {
   Easy: 'text-cyber-green bg-cyber-green/10 border-cyber-green/20',
@@ -53,6 +54,9 @@ function MissionDetails() {
 
   const isPhishingMission =
     mission.id === 'phishing-detection'
+
+  const isLogAnalysisMission =
+    mission.id === 'log-analysis'
 
   function handleAnswer(questionId, answerIndex) {
     if (result?.passed) return
@@ -130,6 +134,14 @@ function MissionDetails() {
   }
 
   function handlePhishingComplete(validation) {
+    if (!validation?.passed || isCompleted) {
+      return null
+    }
+
+    return completeMission(mission.id)
+  }
+
+  function handleLogAnalysisComplete(validation) {
     if (!validation?.passed || isCompleted) {
       return null
     }
@@ -477,9 +489,18 @@ function MissionDetails() {
         />
       )}
 
+      {/* Interactive Log Analysis Challenge */}
+
+      {isLogAnalysisMission && (
+        <LogAnalysisChallenge
+          onComplete={handleLogAnalysisComplete}
+          alreadyCompleted={isCompleted}
+        />
+      )}
+
       {/* Other missions: validation not implemented yet */}
 
-      {!isPasswordMission && !isPhishingMission && (
+      {!isPasswordMission && !isPhishingMission && !isLogAnalysisMission && (
         <section className="rounded-2xl border border-cyber-border bg-cyber-surface p-6 sm:p-8">
 
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
