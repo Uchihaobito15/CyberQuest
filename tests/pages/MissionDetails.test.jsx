@@ -6,15 +6,18 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import MissionDetails from '../../src/pages/MissionDetails'
 import { passwordChallenge } from '../../src/missions/password'
 import { phishingChallenge } from '../../src/missions/phishing'
+import { logAnalysisChallenge } from '../../src/missions/logAnalysis'
 
 const {
   mockCompleteMission,
   mockIsCompleted,
   mockPhishingIsCompleted,
+  mockLogAnalysisIsCompleted,
 } = vi.hoisted(() => ({
   mockCompleteMission: vi.fn(),
   mockIsCompleted: { value: false },
   mockPhishingIsCompleted: { value: false },
+  mockLogAnalysisIsCompleted: { value: false },
 }))
 
 vi.mock('../../src/hooks/useProgress', () => ({
@@ -44,8 +47,21 @@ vi.mock('../../src/hooks/useProgress', () => ({
         estimatedTime: '10–15 minutes',
         skills: ['Phishing Analysis'],
       },
+      {
+        id: 'log-analysis',
+        title: 'Log Analysis',
+        category: 'SECURITY ANALYSIS',
+        difficulty: 'Hard',
+        xpReward: 250,
+        status: mockLogAnalysisIsCompleted.value ? 'completed' : 'available',
+        description: 'Test log analysis description',
+        objectives: ['Investigate suspicious activity'],
+        estimatedTime: '15–20 minutes',
+        skills: ['Log Analysis'],
+      },
     ],
     completeMission: mockCompleteMission,
+    persistenceStatus: 'saved',
   }),
 }))
 
@@ -134,18 +150,59 @@ function completePhishingChallenge() {
   })
 }
 
+function selectLogAnalysisAnswers() {
+  logAnalysisChallenge.challenges.forEach((challenge) => {
+    challenge.questions.forEach((question) => {
+      const correctOption = question.options.find(
+        (option) => option.id === question.correctOptionId
+      )
+
+      expect(correctOption).toBeDefined()
+
+      const heading = screen.getByRole('heading', {
+        name: question.prompt,
+      })
+
+      const card = heading.closest('.rounded-lg')
+
+      expect(card).toBeTruthy()
+
+      const optionText = within(card).getByText(
+        correctOption.text,
+        { exact: true }
+      )
+
+      fireEvent.click(optionText.closest('button'))
+    })
+  })
+}
+
+function completeLogAnalysisChallenge() {
+  selectLogAnalysisAnswers()
+
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Submit Investigation' })
+  )
+}
+
 describe('MissionDetails Page', () => {
   beforeEach(() => {
     mockCompleteMission.mockReset()
 
     mockCompleteMission.mockImplementation((missionId) => ({
-      awardedXP: missionId === 'phishing-detection' ? 150 : 100,
+      awardedXP:
+        missionId === 'phishing-detection'
+          ? 150
+          : missionId === 'log-analysis'
+            ? 250
+            : 100,
       alreadyCompleted: false,
       missionNotFound: false,
     }))
 
     mockIsCompleted.value = false
     mockPhishingIsCompleted.value = false
+    mockLogAnalysisIsCompleted.value = false
   })
 
   // PASSWORD SECURITY TESTS
@@ -341,6 +398,78 @@ describe('MissionDetails Page', () => {
     renderMission('phishing-detection')
 
     completePhishingChallenge()
+
+    expect(
+      screen.getByText('MISSION PASSED')
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByText(
+        'This mission was previously completed. No additional XP was awarded.'
+      )
+    ).toBeInTheDocument()
+
+    expect(mockCompleteMission).not.toHaveBeenCalled()
+  })
+
+  // LOG ANALYSIS TESTS
+
+  it('renders the actual Log Analysis challenge', () => {
+    renderMission('log-analysis')
+
+    expect(
+      screen.getByRole('heading', { name: 'Log Analysis' })
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByRole('heading', {
+        name: logAnalysisChallenge.title,
+      })
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByText('250 XP Reward')
+    ).toBeInTheDocument()
+  })
+
+  it('does not submit Log Analysis with unanswered questions', () => {
+    renderMission('log-analysis')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Submit Investigation' })
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Answer all six questions before submitting the investigation.'
+    )
+
+    expect(mockCompleteMission).not.toHaveBeenCalled()
+  })
+
+  it('awards exactly 250 XP after passing all six Log Analysis questions', () => {
+    renderMission('log-analysis')
+
+    completeLogAnalysisChallenge()
+
+    expect(
+      screen.getByText('MISSION PASSED')
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getByText('You earned 250 XP!')
+    ).toBeInTheDocument()
+
+    expect(mockCompleteMission).toHaveBeenCalledTimes(1)
+
+    expect(mockCompleteMission).toHaveBeenCalledWith('log-analysis')
+  })
+
+  it('does not award Log Analysis XP again for an already completed mission', () => {
+    mockLogAnalysisIsCompleted.value = true
+
+    renderMission('log-analysis')
+
+    completeLogAnalysisChallenge()
 
     expect(
       screen.getByText('MISSION PASSED')
