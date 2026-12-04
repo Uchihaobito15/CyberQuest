@@ -10,9 +10,10 @@ import {
 } from 'lucide-react'
 
 import { useProgress } from '../hooks/useProgress'
+import PersistenceWarning from '../components/PersistenceWarning'
 
 function Profile() {
-  const { stats } = useProgress()
+  const { stats, persistenceStatus } = useProgress()
 
   const profileStats = [
     {
@@ -47,6 +48,8 @@ function Profile() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8 px-5 py-8 sm:px-8">
+      <PersistenceWarning status={persistenceStatus} />
+
 
       <section>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyber-green">

@@ -8,10 +8,11 @@ import {
 } from 'lucide-react'
 
 import { useProgress } from '../hooks/useProgress'
+import PersistenceWarning from '../components/PersistenceWarning'
 import MissionCard from '../components/MissionCard'
 
 function Missions() {
-  const { missions } = useProgress()
+  const { missions, persistenceStatus } = useProgress()
 
   const [difficulty, setDifficulty] = useState('All')
   const [search, setSearch] = useState('')
@@ -38,6 +39,8 @@ function Missions() {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8 px-5 py-8 sm:px-8">
+      <PersistenceWarning status={persistenceStatus} />
+
 
       <section>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyber-green">

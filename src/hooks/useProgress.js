@@ -15,8 +15,13 @@ export function useProgress() {
     loadProgress(missionCatalogue)
   )
 
+  const [persistenceStatus, setPersistenceStatus] =
+    useState('saving')
+
   useEffect(() => {
-    saveProgress(progress)
+    const saved = saveProgress(progress)
+
+    setPersistenceStatus(saved ? 'saved' : 'error')
   }, [progress])
 
   const completeMission = useCallback((missionId) => {
@@ -54,5 +59,6 @@ export function useProgress() {
     missions,
     stats,
     completeMission,
+    persistenceStatus,
   }
 }

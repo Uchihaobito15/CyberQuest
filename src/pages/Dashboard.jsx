@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 
 import { useProgress } from '../hooks/useProgress'
+import PersistenceWarning from '../components/PersistenceWarning'
 import { getRecentActivity } from '../data/dashboard'
 
 import XPBar from '../components/XPBar'
@@ -47,12 +48,19 @@ function StatCard({ title, value, subtitle, icon: Icon, color }) {
 }
 
 function Dashboard() {
-  const { progress, missions, stats } = useProgress()
+  const {
+    progress,
+    missions,
+    stats,
+    persistenceStatus,
+  } = useProgress()
 
   const recentActivity = getRecentActivity(progress, missions)
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-8 px-5 py-8 sm:px-8">
+
+      <PersistenceWarning status={persistenceStatus} />
 
       <section className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
 

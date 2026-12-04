@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 
 import { useProgress } from '../hooks/useProgress'
+import PersistenceWarning from '../components/PersistenceWarning'
 import { passwordChallenge } from '../missions/password'
 import { validatePasswordChallenge } from '../engine/validator'
 import PhishingChallenge from '../components/missions/PhishingChallenge'
@@ -33,7 +34,7 @@ const difficultyStyles = {
 
 function MissionDetails() {
   const { missionId } = useParams()
-  const { missions, completeMission } = useProgress()
+  const { missions, completeMission, persistenceStatus } = useProgress()
 
   const [answers, setAnswers] = useState({})
   const [result, setResult] = useState(null)
@@ -157,6 +158,8 @@ function MissionDetails() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-8 px-5 py-8 sm:px-8">
+      <PersistenceWarning status={persistenceStatus} />
+
 
       {/* Mission information */}
 

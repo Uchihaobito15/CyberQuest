@@ -11,6 +11,7 @@ import {
 
 import { achievements } from '../data/achievements'
 import { useProgress } from '../hooks/useProgress'
+import PersistenceWarning from '../components/PersistenceWarning'
 
 const iconMap = {
   flag: Flag,
@@ -20,7 +21,7 @@ const iconMap = {
 }
 
 function Achievements() {
-  const { progress, stats } = useProgress()
+  const { progress, stats, persistenceStatus } = useProgress()
 
   const playerData = {
     progress,
@@ -38,6 +39,8 @@ function Achievements() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8 px-5 py-8 sm:px-8">
+      <PersistenceWarning status={persistenceStatus} />
+
 
       <section>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyber-green">

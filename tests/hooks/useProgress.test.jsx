@@ -1,8 +1,21 @@
 
 // @vitest-environment jsdom
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import {
+  describe,
+  it,
+  expect,
+  beforeEach,
+  afterEach,
+  vi,
+} from 'vitest'
+
+import {
+  act,
+  cleanup,
+  renderHook,
+  waitFor,
+} from '@testing-library/react'
 
 import { useProgress } from '../../src/hooks/useProgress'
 import { missions } from '../../src/data/missions'
@@ -19,6 +32,7 @@ describe('useProgress', () => {
 
   afterEach(() => {
     cleanup()
+    vi.restoreAllMocks()
     localStorage.clear()
   })
 
@@ -121,6 +135,35 @@ describe('useProgress', () => {
 
       expect(savedProgress.completedMissionIds)
         .toContain(availableMission.id)
+    })
+  })
+
+  it('reports successful persistence', async () => {
+    const { result } = renderHook(() => useProgress())
+
+    await waitFor(() => {
+      expect(result.current.persistenceStatus).toBe('saved')
+    })
+  })
+
+  it('reports failed persistence when LocalStorage throws', async () => {
+    const originalSetItem = Storage.prototype.setItem
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    vi.spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(function (key, value) {
+        if (key === STORAGE_KEY) {
+          throw new Error('Quota exceeded')
+        }
+
+        return originalSetItem.call(this, key, value)
+      })
+
+    const { result } = renderHook(() => useProgress())
+
+    await waitFor(() => {
+      expect(result.current.persistenceStatus).toBe('error')
     })
   })
 
