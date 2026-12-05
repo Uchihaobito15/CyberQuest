@@ -21,6 +21,7 @@ import { missions } from '../../src/data/missions'
 import {
   STORAGE_KEY,
   completeMission as completeMissionEngine,
+  resetProgress as resetProgressEngine,
 } from '../../src/engine/progress'
 
 const availableMission = missions.find(
@@ -253,6 +254,46 @@ describe('useProgress', () => {
         .toContain(secondMission.id)
 
       expect(result.current.storageStatus).toBe('valid')
+    })
+  })
+
+
+  it('synchronizes a deleted progress key using the reset marker', async () => {
+    const { result } = renderHook(() => useProgress())
+
+    act(() => {
+      result.current.completeMission(availableMission.id)
+    })
+
+    await waitFor(() => {
+      expect(result.current.progress.completedMissionIds)
+        .toContain(availableMission.id)
+    })
+
+    const reset = resetProgressEngine(missions)
+
+    expect(reset.success).toBe(true)
+
+    localStorage.removeItem(STORAGE_KEY)
+
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: STORAGE_KEY,
+          oldValue: JSON.stringify({
+            completedMissionIds: [availableMission.id],
+          }),
+          newValue: null,
+        })
+      )
+    })
+
+    await waitFor(() => {
+      expect(result.current.progress.completedMissionIds).toEqual([])
+      expect(result.current.progress.resetVersion)
+        .toBe(reset.progress.resetVersion)
+      expect(result.current.progress.resetId)
+        .toBe(reset.progress.resetId)
     })
   })
 

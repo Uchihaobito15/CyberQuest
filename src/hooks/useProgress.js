@@ -106,7 +106,33 @@ export function useProgress() {
   // Synchronize validated changes from other browser tabs.
   useEffect(() => {
     const handleStorageChange = (event) => {
-      if (event.key !== STORAGE_KEY || !event.newValue) {
+      if (event.key !== STORAGE_KEY) {
+        return
+      }
+
+      // A deleted progress key must not leave this tab showing stale progress.
+      // Reload through the engine so the reset marker remains authoritative.
+      if (event.newValue === null) {
+        const latestState = loadProgressState(missionCatalogue)
+
+        progressRef.current = latestState.progress
+        setProgress(latestState.progress)
+
+        updateStorageStatus(
+          latestState.storageStatus,
+          latestState.issues
+        )
+
+        if (latestState.storageStatus === 'corrupt') {
+          setPersistenceStatus('corrupt')
+        } else if (latestState.storageStatus === 'unavailable') {
+          setPersistenceStatus('error')
+        } else if (latestState.storageStatus === 'recovered') {
+          setPersistenceStatus('recovered')
+        } else {
+          setPersistenceStatus('saving')
+        }
+
         return
       }
 

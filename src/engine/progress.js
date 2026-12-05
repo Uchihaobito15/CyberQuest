@@ -3,6 +3,7 @@ import { calculatePlayerStats } from './scoring'
 
 export const STORAGE_KEY = 'cyberquest-progress-v1'
 export const RECOVERY_BACKUP_KEY = `${STORAGE_KEY}-recovery-backup`
+export const RESET_MARKER_KEY = `${STORAGE_KEY}-reset-marker`
 
 function normalizeResetVersion(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : 0
@@ -30,6 +31,65 @@ function createEmptyProgress(resetVersion, resetId) {
     resetVersion,
     resetId,
   }
+}
+
+function compareResetIdentity(first, second) {
+  const firstVersion = normalizeResetVersion(first?.resetVersion)
+  const secondVersion = normalizeResetVersion(second?.resetVersion)
+
+  if (firstVersion !== secondVersion) {
+    return firstVersion > secondVersion ? 1 : -1
+  }
+
+  const firstId = normalizeResetId(first?.resetId)
+  const secondId = normalizeResetId(second?.resetId)
+
+  if (firstId === secondId) return 0
+
+  return firstId > secondId ? 1 : -1
+}
+
+function readResetMarker() {
+  const raw = localStorage.getItem(RESET_MARKER_KEY)
+
+  if (raw === null) {
+    return { status: 'missing', progress: null }
+  }
+
+  try {
+    const marker = JSON.parse(raw)
+
+    if (
+      !marker ||
+      !Number.isSafeInteger(marker.resetVersion) ||
+      marker.resetVersion < 0 ||
+      typeof marker.resetId !== 'string' ||
+      (marker.resetVersion === 0 && marker.resetId !== '') ||
+      (marker.resetVersion > 0 && marker.resetId.trim() === '')
+    ) {
+      return { status: 'corrupt', progress: null }
+    }
+
+    return {
+      status: 'valid',
+      progress: createEmptyProgress(
+        marker.resetVersion,
+        marker.resetId
+      ),
+    }
+  } catch {
+    return { status: 'corrupt', progress: null }
+  }
+}
+
+function writeResetMarker(progress) {
+  localStorage.setItem(
+    RESET_MARKER_KEY,
+    JSON.stringify({
+      resetVersion: progress.resetVersion,
+      resetId: progress.resetId,
+    })
+  )
 }
 
 export function validateProgress(rawProgress, missions) {
@@ -61,22 +121,19 @@ export function validateProgress(rawProgress, missions) {
     return unrecoverable()
   }
 
-  const hasResetVersion =
-    Object.prototype.hasOwnProperty.call(
-      rawProgress,
-      'resetVersion'
-    )
+  const hasResetVersion = Object.prototype.hasOwnProperty.call(
+    rawProgress,
+    'resetVersion'
+  )
 
-  const hasResetId =
-    Object.prototype.hasOwnProperty.call(
-      rawProgress,
-      'resetId'
-    )
+  const hasResetId = Object.prototype.hasOwnProperty.call(
+    rawProgress,
+    'resetId'
+  )
 
   let resetVersion = 0
   let resetId = ''
 
-  // Legacy records had neither reset metadata field.
   if (!hasResetVersion && !hasResetId) {
     resetVersion = 0
     resetId = ''
@@ -196,7 +253,7 @@ export function validateProgress(rawProgress, missions) {
 }
 
 /**
- * Normalizes already-trusted in-memory progress.
+ * Normalizes trusted in-memory progress.
  * Missing or invalid timestamps are omitted, never fabricated.
  */
 export function normalizeProgress(progress, missions = null) {
@@ -238,24 +295,15 @@ export function normalizeProgress(progress, missions = null) {
   }
 }
 
-function compareResetIdentity(first, second) {
-  const firstVersion = normalizeResetVersion(first?.resetVersion)
-  const secondVersion = normalizeResetVersion(second?.resetVersion)
-
-  if (firstVersion !== secondVersion) {
-    return firstVersion > secondVersion ? 1 : -1
-  }
-
-  const firstId = normalizeResetId(first?.resetId)
-  const secondId = normalizeResetId(second?.resetId)
-
-  if (firstId === secondId) return 0
-
-  return firstId > secondId ? 1 : -1
-}
-
-export function mergeProgress(firstProgress, secondProgress, missions = null) {
-  const comparison = compareResetIdentity(firstProgress, secondProgress)
+export function mergeProgress(
+  firstProgress,
+  secondProgress,
+  missions = null
+) {
+  const comparison = compareResetIdentity(
+    firstProgress,
+    secondProgress
+  )
 
   if (comparison !== 0) {
     return normalizeProgress(
@@ -303,24 +351,27 @@ export function mergeProgress(firstProgress, secondProgress, missions = null) {
   }
 }
 
-/**
- * Reads and classifies the persisted progress.
- *
- * empty: storage has no saved progress.
- * valid: saved progress passes validation.
- * recovered: some records can be safely recovered.
- * corrupt: automatic recovery is unsafe.
- * unavailable: browser storage could not be read.
- */
 export function loadProgressState(missions) {
   const initialProgress = createInitialProgress(missions)
 
   try {
+    const marker = readResetMarker()
+
+    if (marker.status === 'corrupt') {
+      return {
+        progress: initialProgress,
+        storageStatus: 'corrupt',
+        issues: [{ code: 'INVALID_RESET_MARKER' }],
+      }
+    }
+
     const saved = localStorage.getItem(STORAGE_KEY)
 
     if (saved === null) {
       return {
-        progress: initialProgress,
+        progress: marker.status === 'valid'
+          ? marker.progress
+          : initialProgress,
         storageStatus: 'empty',
         issues: [],
       }
@@ -348,14 +399,31 @@ export function loadProgressState(missions) {
       }
     }
 
-    const progress = mergeProgress(
-      initialProgress,
-      validation.progress,
-      missions
-    )
+    if (marker.status === 'valid') {
+      const comparison = compareResetIdentity(
+        validation.progress,
+        marker.progress
+      )
+
+      if (comparison < 0) {
+        return {
+          progress: marker.progress,
+          storageStatus: 'recovered',
+          issues: [{ code: 'STALE_PROGRESS_BELOW_RESET_MARKER' }],
+        }
+      }
+
+      if (comparison > 0) {
+        return {
+          progress: initialProgress,
+          storageStatus: 'corrupt',
+          issues: [{ code: 'PROGRESS_AHEAD_OF_RESET_MARKER' }],
+        }
+      }
+    }
 
     return {
-      progress,
+      progress: validation.progress,
       storageStatus: validation.valid ? 'valid' : 'recovered',
       issues: validation.issues,
     }
@@ -372,7 +440,8 @@ export function loadProgressState(missions) {
 
 function readStoredProgress() {
   const saved = localStorage.getItem(STORAGE_KEY)
-  if (!saved) return null
+
+  if (saved === null) return null
 
   try {
     const parsed = JSON.parse(saved)
@@ -395,19 +464,39 @@ export function loadProgress(missions) {
 }
 
 /**
- * Saves trusted progress.
- *
- * If existing storage contains recoverable corruption, its original
- * raw value is backed up before the sanitized version replaces it.
- *
- * Unrecoverable storage is never automatically overwritten.
+ * Saves trusted in-memory progress.
+ * The separate reset marker prevents stale tabs from restoring
+ * progress from an older reset generation.
  */
 export function saveProgress(progress, missions = null) {
   try {
     const incoming = normalizeProgress(progress, missions)
+    const marker = readResetMarker()
+
+    if (marker.status === 'corrupt') {
+      return false
+    }
+
     const saved = localStorage.getItem(STORAGE_KEY)
 
+    if (marker.status === 'valid') {
+      if (
+        compareResetIdentity(incoming, marker.progress) !== 0
+      ) {
+        return false
+      }
+
+      if (saved === null) {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(incoming)
+        )
+        return true
+      }
+    }
+
     if (saved === null) {
+      writeResetMarker(incoming)
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify(incoming)
@@ -430,6 +519,16 @@ export function saveProgress(progress, missions = null) {
         return false
       }
 
+      if (
+        marker.status === 'valid' &&
+        compareResetIdentity(
+          validation.progress,
+          marker.progress
+        ) !== 0
+      ) {
+        return false
+      }
+
       const merged = mergeProgress(
         validation.progress,
         incoming,
@@ -442,10 +541,11 @@ export function saveProgress(progress, missions = null) {
         )
 
         if (existingBackup === null) {
-          // Preserve the original before replacing corrupted data.
           localStorage.setItem(RECOVERY_BACKUP_KEY, saved)
         }
       }
+
+      writeResetMarker(merged)
 
       localStorage.setItem(
         STORAGE_KEY,
@@ -464,6 +564,15 @@ export function saveProgress(progress, missions = null) {
 
     const merged = mergeProgress(parsed, incoming)
 
+    if (
+      marker.status === 'valid' &&
+      compareResetIdentity(merged, marker.progress) !== 0
+    ) {
+      return false
+    }
+
+    writeResetMarker(merged)
+
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify(merged)
@@ -478,16 +587,24 @@ export function saveProgress(progress, missions = null) {
 
 /**
  * Explicit user-requested reset.
- * Unlike automatic persistence, this operation is allowed to
- * replace corrupted progress because the user deliberately requested it.
+ * The marker is written first so that an interrupted reset
+ * cannot allow an older tab to resurrect previous completions.
  */
 export function resetProgress(missions) {
   try {
+    const marker = readResetMarker()
     const saved = readStoredProgress()
 
-    const current = saved
+    let current = saved
       ? normalizeProgress(saved, missions)
       : createInitialProgress(missions)
+
+    if (
+      marker.status === 'valid' &&
+      compareResetIdentity(marker.progress, current) > 0
+    ) {
+      current = marker.progress
+    }
 
     const nextVersion = current.resetVersion + 1
 
@@ -500,6 +617,8 @@ export function resetProgress(missions) {
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`
 
     const resetState = createEmptyProgress(nextVersion, resetId)
+
+    writeResetMarker(resetState)
 
     localStorage.setItem(
       STORAGE_KEY,
