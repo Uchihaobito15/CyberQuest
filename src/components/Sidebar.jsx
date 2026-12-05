@@ -24,6 +24,11 @@ const navigationItems = [
     icon: Target,
   },
   {
+    name: 'Incident Reconstruction',
+    path: '/incident-reconstruction',
+    icon: Activity,
+  },
+  {
     name: 'Profile',
     path: '/profile',
     icon: UserRound,
@@ -58,10 +63,8 @@ function Sidebar({ isOpen, onClose }) {
           ${isOpen ? 'translate-x-0' : '-translate-x-full'}
         `}
       >
-
         {/* Brand section */}
         <div className="flex h-16 items-center justify-between border-b border-cyber-border px-6">
-
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyber-green/30 bg-cyber-green/10">
               <ShieldCheck
@@ -90,12 +93,10 @@ function Sidebar({ isOpen, onClose }) {
           >
             <X size={19} />
           </button>
-
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 space-y-2 px-4 py-7">
-
+        <nav className="flex-1 space-y-2 overflow-y-auto px-4 py-7">
           <p className="mb-4 px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-cyber-muted">
             Main Menu
           </p>
@@ -149,14 +150,11 @@ function Sidebar({ isOpen, onClose }) {
               </NavLink>
             )
           })}
-
         </nav>
 
         {/* Bottom status card */}
         <div className="border-t border-cyber-border p-4">
-
           <div className="rounded-xl border border-cyber-green/15 bg-cyber-green/5 p-4">
-
             <div className="mb-3 flex items-center gap-2">
               <Activity
                 size={16}
@@ -175,15 +173,12 @@ function Sidebar({ isOpen, onClose }) {
                 Local environment active
               </span>
             </div>
-
           </div>
 
           <p className="mt-4 text-center text-[10px] text-cyber-muted">
             CYBERQUEST · MVP EDITION
           </p>
-
         </div>
-
       </aside>
     </>
   )

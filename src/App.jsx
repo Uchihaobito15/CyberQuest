@@ -1,6 +1,6 @@
 
 import { useState } from 'react'
-
+import IncidentReconstruction from './pages/IncidentReconstruction'
 import {
   Routes,
   Route,
@@ -65,7 +65,10 @@ function App() {
               path="/achievements"
               element={<Achievements />}
             />
-
+            <Route
+  path="/incident-reconstruction"
+  element={<IncidentReconstruction />}
+/>
             <Route
               path="*"
               element={<Navigate to="/" replace />}
